@@ -93,7 +93,7 @@ _Noreturn void contact_plugin_v2(int argc, char** argv,
                 const char outsock_str[] = "--es socket_output \"";
                 const char api_server_pid_str[] = "--ei api_server_pid ";
                 const char api_server_uid_str[] = "--ei api_server_uid ";
-                const char api_server_starttime_str[] = "--ei api_server_starttime ";
+                const char api_server_starttime_str[] = "--el api_server_starttime ";
                 const char method_str[] = "--es api_method \"";
 
                 char *api_server_pid_string = "-1";
@@ -382,7 +382,7 @@ _Noreturn void exec_am_broadcast_v2(int argc, char** argv,
         child_argv[17] = (char *) "-1";
     }
 
-    child_argv[18] = (char *) "--ei";
+    child_argv[18] = (char *) "--el";
     child_argv[19] = (char *) "api_server_starttime";
     if (asprintf(&child_argv[20], "%llu", api_server_starttime) == -1) {
         child_argv[20] = (char *) "-1";
