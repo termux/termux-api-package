@@ -66,6 +66,7 @@ set(script_files
   scripts/termux-usb
   scripts/termux-vibrate
   scripts/termux-volume
+  scripts/termux-vpn
   scripts/termux-wallpaper
   scripts/termux-wifi-connectioninfo
   scripts/termux-wifi-enable
@@ -83,6 +84,11 @@ endforeach()
 configure_file(
   ${CMAKE_CURRENT_SOURCE_DIR}/termux-callback.in
   termux-callback @ONLY
+)
+
+configure_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/termux-vpn-callback.in
+  termux-vpn-callback @ONLY
 )
 
 install(
@@ -123,7 +129,7 @@ foreach(file ${script_files})
 endforeach()
 
 install(
-  FILES ${CMAKE_BINARY_DIR}/termux-callback
+  FILES ${CMAKE_BINARY_DIR}/termux-callback ${CMAKE_BINARY_DIR}/termux-vpn-callback
   DESTINATION ${CMAKE_INSTALL_PREFIX}/libexec
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
     GROUP_READ GROUP_EXECUTE
