@@ -1,0 +1,62 @@
+#!@TERMUX_PREFIX@/bin/sh
+set -e -u
+
+SCRIPTNAME=termux-auth
+show_usage () {
+    echo "Usage: $SCRIPTNAME status"
+    echo "       $SCRIPTNAME biometric [-r reason]"
+    echo "       $SCRIPTNAME passkey -r <PublicKeyCredentialRequestOptions JSON>"
+    echo "Authenticate with the device biometric/device credential or a passkey."
+    exit 0
+}
+
+PREFIX="@TERMUX_PREFIX@"
+ACTION="${1:-biometric}"
+if [ $# -gt 0 ]; then
+    shift
+fi
+
+case "$ACTION" in
+    status)
+        exec "$PREFIX/libexec/termux-api" Auth --es auth_action status
+        ;;
+    biometric)
+        REASON="Authenticate for Termux"
+        while getopts :r: option
+        do
+            case "$option" in
+                r) REASON="$OPTARG";;
+                ?) echo "$SCRIPTNAME: illegal option -$OPTARG" >&2; exit 1;;
+            esac
+        done
+        shift $((OPTIND - 1))
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action biometric \
+            --es reason "$REASON"
+        ;;
+    passkey)
+        REQUEST=""
+        while getopts :r: option
+        do
+            case "$option" in
+                r) REQUEST="$OPTARG";;
+                ?) echo "$SCRIPTNAME: illegal option -$OPTARG" >&2; exit 1;;
+            esac
+        done
+        shift $((OPTIND - 1))
+        if [ -z "$REQUEST" ]; then
+            echo "$SCRIPTNAME: passkey requires -r <PublicKeyCredentialRequestOptions JSON>" >&2
+            exit 1
+        fi
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action passkey \
+            --es request "$REQUEST"
+        ;;
+    -h|--help|help)
+        show_usage
+        ;;
+    *)
+        show_usage
+        exit 1
+        ;;
+esac
