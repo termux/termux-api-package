@@ -7,6 +7,10 @@ show_usage () {
     echo "       $SCRIPTNAME biometric [-r reason]"
     echo "       $SCRIPTNAME passkey -r <PublicKeyCredentialRequestOptions JSON>"
     echo "       $SCRIPTNAME passkey-create -r <PublicKeyCredentialCreationOptions JSON>"
+    echo "       $SCRIPTNAME passkey-clear"
+    echo "       $SCRIPTNAME passkey-unknown -r <signalUnknownCredential JSON>"
+    echo "       $SCRIPTNAME passkey-accepted -r <signalAllAcceptedCredentials JSON>"
+    echo "       $SCRIPTNAME passkey-user -r <signalCurrentUserDetails JSON>"
     echo "Authenticate with the device biometric/device credential or a passkey."
     exit 0
 }
@@ -69,6 +73,28 @@ case "$ACTION" in
         fi
         exec "$PREFIX/libexec/termux-api" Auth \
             --es auth_action passkey_create \
+            --es request "$REQUEST"
+        ;;
+    passkey-clear|passkey_clear)
+        exec "$PREFIX/libexec/termux-api" Auth --es auth_action passkey_clear
+        ;;
+    passkey-unknown|passkey_unknown|passkey-accepted|passkey_accepted|passkey-user|passkey_user)
+        ACTION="${ACTION//-/_}"
+        REQUEST=""
+        while getopts :r: option
+        do
+            case "$option" in
+                r) REQUEST="$OPTARG";;
+                ?) echo "$SCRIPTNAME: illegal option -$OPTARG" >&2; exit 1;;
+            esac
+        done
+        shift $((OPTIND - 1))
+        if [ -z "$REQUEST" ]; then
+            echo "$SCRIPTNAME: $ACTION requires -r <signal JSON>" >&2
+            exit 1
+        fi
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action "$ACTION" \
             --es request "$REQUEST"
         ;;
     -h|--help|help)
