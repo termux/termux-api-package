@@ -6,6 +6,7 @@ show_usage () {
     echo "Usage: $SCRIPTNAME status"
     echo "       $SCRIPTNAME biometric [-r reason]"
     echo "       $SCRIPTNAME passkey -r <PublicKeyCredentialRequestOptions JSON>"
+    echo "       $SCRIPTNAME passkey-create -r <PublicKeyCredentialCreationOptions JSON>"
     echo "Authenticate with the device biometric/device credential or a passkey."
     exit 0
 }
@@ -50,6 +51,24 @@ case "$ACTION" in
         fi
         exec "$PREFIX/libexec/termux-api" Auth \
             --es auth_action passkey \
+            --es request "$REQUEST"
+        ;;
+    passkey-create|passkey_create)
+        REQUEST=""
+        while getopts :r: option
+        do
+            case "$option" in
+                r) REQUEST="$OPTARG";;
+                ?) echo "$SCRIPTNAME: illegal option -$OPTARG" >&2; exit 1;;
+            esac
+        done
+        shift $((OPTIND - 1))
+        if [ -z "$REQUEST" ]; then
+            echo "$SCRIPTNAME: passkey-create requires -r <PublicKeyCredentialCreationOptions JSON>" >&2
+            exit 1
+        fi
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action passkey_create \
             --es request "$REQUEST"
         ;;
     -h|--help|help)
