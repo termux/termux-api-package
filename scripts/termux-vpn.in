@@ -1,0 +1,162 @@
+#!@TERMUX_PREFIX@/bin/bash
+set -e -u
+
+SCRIPTNAME=termux-vpn
+show_usage () {
+    echo "Usage: $SCRIPTNAME [options] -e command"
+    echo "       $SCRIPTNAME [options] [--] command [argument...]"
+    echo "       $SCRIPTNAME -s"
+    echo "Start a system-wide VPN that the command reads and writes."
+    echo "Every app except Termux goes through it, and it stops when the command"
+    echo "exits. The VPN device's file descriptor is in the TERMUX_VPN_FD"
+    echo "environment variable."
+    echo "  -e command   command to run, split into words as with termux-usb -e;"
+    echo "               give it after the options instead to keep its arguments"
+    echo "               exactly as they are"
+    echo "  -a addr/len  interface address, repeatable"
+    echo "               (default 172.19.0.1/30 and fdfe:dcba:9876::1/126)"
+    echo "  -r addr/len  route into the VPN, repeatable (default 0.0.0.0/0 and ::/0)"
+    echo "  -d address   DNS server for apps, repeatable. Without -d, Android resolves"
+    echo "               on the current network, outside the VPN; give an address"
+    echo "               the command answers to keep DNS inside the VPN"
+    echo "  -m mtu       interface MTU, $MIN_MTU-$MAX_MTU (default 1500); IPv6 needs 1280"
+    echo "               or more, so below that give IPv4 addresses and routes only"
+    echo "  -x package   also keep this app out of the VPN, repeatable"
+    echo "  -i package   send only these apps through the VPN, repeatable; Termux"
+    echo "               stays out unless listed (cannot be combined with -x)"
+    echo "  -b           blocking file descriptor (default non-blocking)"
+    echo "  -n name      session name shown by Android (default Termux)"
+    echo "  -s           show the active VPNs as JSON and exit"
+    echo "Example: $SCRIPTNAME -- sh -c 'tun2socks -device fd://\$TERMUX_VPN_FD -proxy direct://'"
+    exit 0
+}
+
+readonly MIN_MTU=576
+readonly MAX_MTU=65535
+readonly MAX_SESSION_LENGTH=64
+
+# Termux:API answers a start within its 120 s consent timeout unless it cannot
+# run at all; the start bound must stay above that timeout.
+readonly START_REPLY_TIMEOUT=135
+readonly STATUS_REPLY_TIMEOUT=30
+
+fail () {
+    echo "$SCRIPTNAME: $1" >&2
+    exit 1
+}
+
+# A value for a list extra: termux-api splits those on commas and trims each
+# value, so a blank value would arrive empty.
+check_list_value () {
+    if [[ -z "${2//[[:space:]]/}" ]] || [[ "$2" == *,* ]]; then
+        fail "invalid $1 \"$2\""
+    fi
+}
+
+check_mtu () {
+    if ! [[ "$1" =~ ^[0-9]{1,5}$ ]] || (( 10#$1 < MIN_MTU || 10#$1 > MAX_MTU )); then
+        fail "MTU must be $MIN_MTU-$MAX_MTU"
+    fi
+}
+
+# termux-api quotes string extras but does not escape backslashes, so the
+# session name is limited to printable ASCII without them.
+check_session () {
+    local LC_ALL=C
+    if [ -z "$1" ] || [ ${#1} -gt $MAX_SESSION_LENGTH ] || [[ "$1" == *[^\ -~]* ]] ||
+        [[ "$1" == *\\* ]]; then
+        fail "session name must be 1-$MAX_SESSION_LENGTH printable ASCII characters without backslashes"
+    fi
+}
+
+ADDRESSES=()
+ROUTES=()
+DNS_SERVERS=()
+ALLOWED=()
+DISALLOWED=()
+MTU=""
+SESSION=""
+BLOCKING=false
+STATUS=false
+COMMAND_STRING=""
+STARTS=false
+
+while getopts :hsbe:a:r:d:m:x:i:n: option
+do
+    case "$option" in
+        h) show_usage;;
+        s) STATUS=true;;
+        b) BLOCKING=true; STARTS=true;;
+        e) COMMAND_STRING="$OPTARG"; STARTS=true;;
+        a) check_list_value address "$OPTARG"; ADDRESSES+=("$OPTARG"); STARTS=true;;
+        r) check_list_value route "$OPTARG"; ROUTES+=("$OPTARG"); STARTS=true;;
+        d) check_list_value "DNS server" "$OPTARG"; DNS_SERVERS+=("$OPTARG"); STARTS=true;;
+        x) check_list_value package "$OPTARG"; DISALLOWED+=("$OPTARG"); STARTS=true;;
+        i) check_list_value package "$OPTARG"; ALLOWED+=("$OPTARG"); STARTS=true;;
+        m) check_mtu "$OPTARG"; MTU="$OPTARG"; STARTS=true;;
+        n) check_session "$OPTARG"; SESSION="$OPTARG"; STARTS=true;;
+        :) fail "-$OPTARG needs an argument";;
+        ?) fail "illegal option -$OPTARG";;
+    esac
+done
+shift $((OPTIND-1))
+
+if [ "$STATUS" = true ]; then
+    if [ "$STARTS" = true ] || [ $# -gt 0 ]; then
+        fail "-s takes no other options or command"
+    fi
+    export TERMUX_API_TIMEOUT=$STATUS_REPLY_TIMEOUT
+    exec "@TERMUX_PREFIX@/libexec/termux-api" Vpn -a status
+fi
+
+if [ ${#ALLOWED[@]} -gt 0 ] && [ ${#DISALLOWED[@]} -gt 0 ]; then
+    fail "-i and -x cannot be combined"
+fi
+
+# The command, as separate arguments.
+if [ -n "$COMMAND_STRING" ]; then
+    if [ $# -gt 0 ]; then
+        fail "give the command either with -e or after the options, not both"
+    fi
+    # Word splitting and pathname expansion, as termux-callback applies them
+    # to the command of termux-usb -e.
+    # shellcheck disable=SC2206
+    COMMAND=($COMMAND_STRING)
+else
+    COMMAND=("$@")
+fi
+if [ ${#COMMAND[@]} -eq 0 ]; then
+    fail "missing command"
+fi
+
+API_ARGS=(Vpn -a start)
+add_list_extra () {
+    local key="$1"
+    shift
+    if [ $# -gt 0 ]; then
+        local IFS=,
+        API_ARGS+=(--esa "$key" "$*")
+    fi
+}
+add_list_extra addresses "${ADDRESSES[@]}"
+add_list_extra routes "${ROUTES[@]}"
+add_list_extra dns "${DNS_SERVERS[@]}"
+add_list_extra allow "${ALLOWED[@]}"
+add_list_extra disallow "${DISALLOWED[@]}"
+if [ -n "$MTU" ]; then API_ARGS+=(--ei mtu "$((10#$MTU))"); fi
+if [ "$BLOCKING" = true ]; then API_ARGS+=(--ez blocking true); fi
+if [ -n "$SESSION" ]; then API_ARGS+=(--es session "$SESSION"); fi
+
+# termux-api runs termux-callback with the descriptor in TERMUX_VPN_FD, which
+# runs termux-vpn-callback, which runs the command. Each step execs, so the
+# command keeps this process, whose pid Termux:API signals when the VPN is
+# revoked or replaced.
+export TERMUX_CALLBACK="@TERMUX_PREFIX@/libexec/termux-vpn-callback"
+export TERMUX_EXPORT_FD=true
+export TERMUX_EXPORT_FD_NAME=TERMUX_VPN_FD
+export TERMUX_CALLBACK_FD_REQUIRED=true
+export TERMUX_CALLBACK_EXEC=true
+export TERMUX_API_TIMEOUT=$START_REPLY_TIMEOUT
+TERMUX_VPN_COMMAND="$(printf '%q ' "${COMMAND[@]}")"
+export TERMUX_VPN_COMMAND
+exec "@TERMUX_PREFIX@/libexec/termux-api" "${API_ARGS[@]}"

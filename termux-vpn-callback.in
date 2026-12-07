@@ -1,0 +1,22 @@
+#!@TERMUX_PREFIX@/bin/bash
+# Run by termux-callback for termux-vpn once Termux:API has sent the VPN
+# device. Replaces itself with the command given to termux-vpn, with its
+# arguments as they were given and in this same process, whose pid Termux:API
+# signals when the VPN is revoked or replaced.
+set -e -u
+
+if [ ! -c "/proc/self/fd/$TERMUX_VPN_FD" ]; then
+    echo "termux-vpn: the received descriptor is not a VPN device" >&2
+    exit 1
+fi
+
+# termux-vpn quoted the arguments with printf %q, which eval reverses.
+eval "set -- $TERMUX_VPN_COMMAND"
+unset TERMUX_VPN_COMMAND TERMUX_CALLBACK TERMUX_EXPORT_FD TERMUX_EXPORT_FD_NAME \
+    TERMUX_CALLBACK_FD_REQUIRED TERMUX_CALLBACK_EXEC TERMUX_API_TIMEOUT
+
+if ! command -v -- "$1" > /dev/null; then
+    echo "termux-vpn: $1: command not found" >&2
+    exit 127
+fi
+exec "$@"

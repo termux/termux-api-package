@@ -1,3 +1,9 @@
 #!@TERMUX_PREFIX@/bin/bash
 set -e -u
+# With TERMUX_CALLBACK_EXEC=true, exec the callback, so that it keeps the process
+# of the termux-api command: Termux:API knows that process by its pid, and the
+# descriptor it sent is then held by the callback alone.
+if [ "${TERMUX_CALLBACK_EXEC:-}" = true ]; then
+    exec $TERMUX_CALLBACK "$@"
+fi
 $TERMUX_CALLBACK "$@"

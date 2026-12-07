@@ -1,5 +1,6 @@
 #define _POSIX_SOURCE
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -406,19 +407,37 @@ _Noreturn void exec_am_broadcast_v2(int argc, char** argv,
     exit(1);
 }
 
+// Whether name can be used as an environment variable name: [A-Za-z_][A-Za-z0-9_]*.
+static bool is_environment_variable_name(const char *name)
+{
+    if (!(isalpha((unsigned char) name[0]) || name[0] == '_')) return false;
+    for (const char *c = name + 1; *c != '\0'; c++) {
+        if (!(isalnum((unsigned char) *c) || *c == '_')) return false;
+    }
+    return true;
+}
+
 _Noreturn void exec_callback(int fd)
 {
     char *fds;
     if (asprintf(&fds, "%d", fd) == -1)
         perror("asprintf");
 
-    /* TERMUX_EXPORT_FD and TERMUX_USB_FD are (currently) specific for
-       termux-usb, so there's some room for improvement here (this
-       function should be generic) */
+    /* With TERMUX_EXPORT_FD=true the callback gets the descriptor in an
+       environment variable instead of as its argument. The variable is
+       TERMUX_USB_FD, as termux-usb expects, unless TERMUX_EXPORT_FD_NAME
+       names another one. */
     char errmsg[256];
     char *export_to_env = getenv("TERMUX_EXPORT_FD");
     if (export_to_env && strncmp(export_to_env, "true", 4) == 0) {
-        if (setenv("TERMUX_USB_FD", fds, true) == -1)
+        const char *fd_env_name = getenv("TERMUX_EXPORT_FD_NAME");
+        if (fd_env_name == NULL || fd_env_name[0] == '\0') {
+            fd_env_name = "TERMUX_USB_FD";
+        } else if (!is_environment_variable_name(fd_env_name)) {
+            fprintf(stderr, "Invalid TERMUX_EXPORT_FD_NAME \"%s\"\n", fd_env_name);
+            exit(1);
+        }
+        if (setenv(fd_env_name, fds, true) == -1)
             perror("setenv");
         execl(PREFIX "/libexec/termux-callback", "termux-callback", NULL);
         sprintf(errmsg, "execl(\"" PREFIX "/libexec/termux-callback\")");
