@@ -31,6 +31,7 @@ TERMUX_API__MESSASGE_TYPE_NAME___DEFAULT_VALUE="all" # Default: `all`
 TERMUX_API__MESSASGE_TYPE_NAME___SUPPORTED_VALUES="all|inbox|sent|draft|outbox" # Default: `all|inbox|sent|draft|outbox`
 TERMUX_API__MESSASGE_TYPE_NAME="$TERMUX_API__MESSASGE_TYPE_NAME___DEFAULT_VALUE" # Default: `all`
 TERMUX_API__MESSAGE_RETURN_NO_ORDER_REVERSE="" # Default: ``
+TERMUX_API__PART_ID="" # Default: ``
 
 
 unset TERMUX_API__API_ARGS; declare -a TERMUX_API__API_ARGS=()
@@ -79,6 +80,16 @@ termux_api__mms_list__main() {
 
 
     termux_api__log 2 "Running command"
+
+
+    if [[ -n "$TERMUX_API__PART_ID" ]]; then
+        if [[ ! "$TERMUX_API__PART_ID" =~ ^[0-9]+$ ]]; then
+            termux_api__log_error "The part id '$TERMUX_API__PART_ID' must be a non-negative integer."
+            return 64 # EX__USAGE
+        fi
+
+        TERMUX_API__API_ARGS+=(--el "part-id" "$TERMUX_API__PART_ID")
+    fi
 
 
     local messasge_box_column
@@ -184,6 +195,13 @@ termux_api__mms_list__process_script_arguments() {
                         TERMUX_API__MESSAGE_SORT_ORDER="$opt_arg"
                         ;;
                     message-sort-order | message-sort-order=)
+                        termux_api__log_error "No argument set for arg option '--${OPTARG%=*}'."
+                        return 64 # EX__USAGE
+                        ;;
+                    part-id=?*)
+                        TERMUX_API__PART_ID="$opt_arg"
+                        ;;
+                    part-id | part-id=)
                         termux_api__log_error "No argument set for arg option '--${OPTARG%=*}'."
                         return 64 # EX__USAGE
                         ;;
@@ -322,6 +340,10 @@ Available command_options:
                               The type of returned MMS messages.
                               Default value: '!TERMUX_API__MESSASGE_TYPE_NAME___DEFAULT_VALUE!'.
                               Supported values: '!TERMUX_API__MESSASGE_TYPE_NAME___SUPPORTED_VALUES!'.
+    [ --part-id=<id> ]        Write the content of the part with the
+                              'part_id' from 'attachments' to stdout
+                              instead of listing messages. Other
+                              options are ignored.
 
 
 
@@ -362,6 +384,9 @@ the '--message-selection' option.
 
 # Get latest inbox message.
 !TERMUX_API__SCRIPT_NAME! --message-type=inbox --message-limit=1
+
+# Save the attachment with the 'part_id' '200' to a file.
+!TERMUX_API__SCRIPT_NAME! --part-id=200 > image.jpg
 
 # Get messages with an id greater than '100', oldest first.
 !TERMUX_API__SCRIPT_NAME! --message-selection="_id > 100" \
