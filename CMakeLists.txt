@@ -35,6 +35,7 @@ set(script_files
   scripts/termux-media-player
   scripts/termux-media-scan
   scripts/termux-microphone-record
+  scripts/termux-mms-list
   scripts/termux-nfc
   scripts/termux-notification
   scripts/termux-notification-channel
