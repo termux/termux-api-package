@@ -5,6 +5,8 @@ SCRIPTNAME=termux-auth
 show_usage () {
     echo "Usage: $SCRIPTNAME status"
     echo "       $SCRIPTNAME biometric [-r reason]"
+    echo "       $SCRIPTNAME password-get <username>"
+    echo "       $SCRIPTNAME password-store <username> < password"
     echo "       $SCRIPTNAME passkey -r <PublicKeyCredentialRequestOptions JSON>"
     echo "       $SCRIPTNAME passkey-create -r <PublicKeyCredentialCreationOptions JSON>"
     echo "       $SCRIPTNAME passkey-clear"
@@ -38,6 +40,26 @@ case "$ACTION" in
         exec "$PREFIX/libexec/termux-api" Auth \
             --es auth_action biometric \
             --es reason "$REASON"
+        ;;
+    password-get|password_get)
+        USERNAME="${1:-}"
+        if [ -z "$USERNAME" ]; then
+            echo "$SCRIPTNAME: password-get requires <username>" >&2
+            exit 1
+        fi
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action password_get \
+            --es username "$USERNAME"
+        ;;
+    password-store|password_store)
+        USERNAME="${1:-}"
+        if [ -z "$USERNAME" ]; then
+            echo "$SCRIPTNAME: password-store requires <username> (password on stdin)" >&2
+            exit 1
+        fi
+        exec "$PREFIX/libexec/termux-api" Auth \
+            --es auth_action password_store \
+            --es username "$USERNAME"
         ;;
     passkey)
         REQUEST=""
